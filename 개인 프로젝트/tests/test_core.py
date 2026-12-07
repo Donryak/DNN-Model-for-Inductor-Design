@@ -22,7 +22,8 @@ def test_spec_mask_min_and_match():
     L = np.array([100, 104, 106, 100])
     Q = np.array([50, 60, 60, 49])
     assert s.mask(L, Q).tolist() == [True, True, False, False]
-    assert s.mask(L, Q, margin=0.02).tolist() == [False, False, False, False]
+    g = Spec(700, 100, 50, L_tol=0.05, Q_mode="min", L_margin=0.02, Q_margin=0.0)
+    assert g.mask(L, Q, guard=True).tolist() == [True, False, False, False]
     m = Spec(700, 100, 50, L_tol=0.05, Q_mode="match", Q_tol=0.1)
     assert m.mask(np.array([100, 100]), np.array([54, 56])).tolist() == [True, False]
 
@@ -42,6 +43,17 @@ def test_spiral_stays_inside_footprint():
     assert spiral_svg(2, 5, 4, 0.2, 0.2).startswith("<svg")
 
 
+def test_clean_computes_resonance_ratio():
+    df = pd.DataFrame({
+        "L": [10, 12, 20], "Q": [50, 50, 50], "N": [1] * 3, "L1": [3] * 3, "L2": [3] * 3,
+        "W": [.2] * 3, "S": [.2] * 3, "freq_mhz": [100.0, 200.0, 300.0],
+    })
+    assert clean(df)["L_ratio"].round(2).tolist() == [1.0, 1.2, 2.0]
+    assert clean(df, max_l_ratio=1.3)["freq_mhz"].tolist() == [100.0, 200.0]
+    s = Spec(300, 20, 40, max_l_ratio=1.3)
+    assert s.mask(np.array([20, 20]), np.array([50, 50]), l_ratio=np.array([1.2, 2.0])).tolist() == [True, False]
+
+
 def test_clean_drops_resonant_and_infeasible_rows():
     df = pd.DataFrame({
         "L": [10, 10, -1, 10], "Q": [50, 5, 50, 50],
@@ -56,13 +68,14 @@ def test_clean_drops_resonant_and_infeasible_rows():
 @needs_model
 def test_designer_end_to_end():
     d = Designer(ForwardModel.load(), load_dataset(), cache_dir=None)
-    spec = Spec(700, 700, 60)
+    spec = Spec(500, 700, 60)
     res = d.design(spec, top_k=5)
     assert len(res) == 5
     assert res["area"].is_monotonic_increasing
-    assert spec.mask(res["L"].to_numpy(), res["Q"].to_numpy(), margin=spec.margin).all()
+    assert spec.mask(res["L"].to_numpy(), res["Q"].to_numpy(), guard=True, l_ratio=res["L_ratio"].to_numpy()).all()
+    assert (res["L_ratio"] <= 1.3).all()
     ver = d.verified(spec, top_k=5)
-    assert len(ver) and spec.mask(ver["L"].to_numpy(), ver["Q"].to_numpy()).all()
+    assert len(ver) and spec.mask(ver["L"].to_numpy(), ver["Q"].to_numpy(), l_ratio=ver["L_ratio"].to_numpy()).all()
     # Model's pick should be within ~10% of the best simulated footprint.
     assert res["area"].iat[0] <= ver["area"].iat[0] * 1.1
 

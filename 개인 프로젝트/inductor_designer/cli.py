@@ -1,6 +1,6 @@
 """Command-line designer.
 
-    python -m inductor_designer.cli --freq 700 --L 700 --Q 60
+    python -m inductor_designer.cli --freq 700 --L 400 --Q 70
 """
 from __future__ import annotations
 
@@ -21,22 +21,26 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--L-tol", type=float, default=5.0, help="L tolerance in %% (default 5)")
     ap.add_argument("--Q-mode", choices=["min", "match"], default="min")
     ap.add_argument("--Q-tol", type=float, default=10.0, help="Q tolerance in %% for --Q-mode match")
-    ap.add_argument("--margin", type=float, default=2.5, help="model-error guard band in %%")
+    ap.add_argument("--L-margin", type=float, default=2.5, help="L model-error guard band in %%")
+    ap.add_argument("--Q-margin", type=float, default=2.0, help="Q model-error guard band in %%")
+    ap.add_argument("--max-l-ratio", type=float, default=1.3,
+                    help="self-resonance guard: max L(f)/L(100 MHz); 0 disables (default 1.3)")
     ap.add_argument("--top", type=int, default=10)
     ap.add_argument("--csv", help="write the candidates to this CSV file")
     a = ap.parse_args(argv)
 
     model = ForwardModel.load(DEFAULT_MODEL_PATH)
     designer = Designer(model, load_dataset())
-    spec = Spec(a.freq, a.L, a.Q, a.L_tol / 100, a.Q_mode, a.Q_tol / 100, a.margin / 100)
+    spec = Spec(a.freq, a.L, a.Q, a.L_tol / 100, a.Q_mode, a.Q_tol / 100, a.L_margin / 100, a.Q_margin / 100,
+                a.max_l_ratio or None)
     res = designer.design(spec, top_k=a.top)
     pd.set_option("display.width", 140)
     if res.empty:
-        r = designer.achievable_range(a.freq)
+        r = designer.achievable_range(a.freq, a.max_l_ratio or None)
         print(f"No design meets the spec. Range at {a.freq:g} MHz: "
               f"L {r['L_min']:.1f}-{r['L_max']:.0f} nH, Q {r['Q_min']:.1f}-{r['Q_max']:.1f}")
         return
-    cols = ["N", "L1", "L2", "W", "S", "L", "Q", "area", "L_err_%", "Q_err_%"]
+    cols = ["N", "L1", "L2", "W", "S", "L", "Q", "area", "L_err_%", "Q_err_%", "f_over_srf"]
     print("Model-based recommendations (smallest area first):")
     print(res[cols].round(3).to_string(index=False))
     ver = designer.verified(spec, top_k=3)

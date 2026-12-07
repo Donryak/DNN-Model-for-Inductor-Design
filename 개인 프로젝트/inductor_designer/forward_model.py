@@ -11,6 +11,7 @@ by searching the design grid (see ``designer.py``).
 """
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -50,6 +51,8 @@ class ForwardModel:
     seed: int = 0
     models: dict = field(default_factory=dict)
     metrics: dict = field(default_factory=dict)
+    # Hash of the saved model file; identifies cached predictions. None = unsaved.
+    fingerprint: str | None = None
 
     def fit(self, df: pd.DataFrame) -> "ForwardModel":
         X = _features(df)
@@ -69,12 +72,18 @@ class ForwardModel:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         joblib.dump({"seed": self.seed, "models": self.models, "metrics": self.metrics}, path, compress=3)
+        self.fingerprint = _file_hash(path)
         return path
 
     @classmethod
     def load(cls, path: Path = DEFAULT_MODEL_PATH) -> "ForwardModel":
         blob = joblib.load(path)
-        return cls(seed=blob["seed"], models=blob["models"], metrics=blob.get("metrics", {}))
+        return cls(seed=blob["seed"], models=blob["models"], metrics=blob.get("metrics", {}),
+                   fingerprint=_file_hash(path))
+
+
+def _file_hash(path: Path) -> str:
+    return hashlib.sha1(Path(path).read_bytes()).hexdigest()[:12]
 
 
 def error_table(true: pd.DataFrame, pred: pd.DataFrame, freq: pd.Series) -> pd.DataFrame:

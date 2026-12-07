@@ -24,3 +24,17 @@ S_VALUES = (0.10, 0.20, 0.25, 0.30)         # mm (0.15 was never simulated)
 # L = Im(Z)/w explodes (values up to 6e4 nH appear). They are not usable
 # operating points and are dropped from training.
 MIN_VALID_Q = 10.0
+
+# Apparent inductance rises as L0 / (1 - (f/f_SRF)^2) when approaching
+# self-resonance. Design rule (applied when designing, not when training):
+# the L at the operating frequency may be at most DEFAULT_MAX_L_RATIO x the
+# same geometry's L at 100 MHz. 1.3 <=> f <~ 0.48 f_SRF.
+DEFAULT_MAX_L_RATIO = 1.3
+
+
+def f_over_srf(l_ratio):
+    """Approximate f / f_SRF from the inductance rise ratio L(f) / L(100 MHz)."""
+    import numpy as np
+
+    r = np.maximum(np.asarray(l_ratio, dtype=float), 1.0)
+    return np.sqrt(1.0 - 1.0 / r)
