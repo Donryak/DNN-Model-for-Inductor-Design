@@ -11,6 +11,7 @@ from inductor_designer.config import DATA_DIR, LEGACY_MODEL_DIR  # noqa: E402
 from inductor_designer.data import clean, geometric_margin, load_dataset  # noqa: E402
 from inductor_designer.designer import Designer, Spec, full_grid  # noqa: E402
 from inductor_designer.forward_model import DEFAULT_MODEL_PATH, ForwardModel  # noqa: E402
+from inductor_designer.freq_interp import interpolate_LQ  # noqa: E402
 from inductor_designer.geometry import min_clearance, spiral_centerline, spiral_svg  # noqa: E402
 
 needs_data = pytest.mark.skipif(not DATA_DIR.exists(), reason="dataset not present")
@@ -38,6 +39,28 @@ def test_spec_guards():
     for bad in (dict(L_nH=0), dict(Q=-1), dict(L_tol=0), dict(L_margin=-0.1), dict(Q_mode="x"), dict(max_l_ratio=0.5)):
         with pytest.raises(ValueError):
             Spec(**{"freq_mhz": 700, "L_nH": 100, "Q": 50, **bad})
+
+
+def test_frequency_interpolation_recovers_lc_model():
+    # Exact lumped model: L = L0/(1-x^2), R_eff = R(f)/(1-x^2)^2 with R = R0 + k*sqrt(f).
+    f = np.arange(100.0, 901.0, 100.0)
+    L0, fsrf = np.array([10.0, 60.0]), np.array([3000.0, 1400.0])
+    R0, k = np.array([0.5, 2.0]), np.array([0.05, 0.2])
+
+    def lq(ff):
+        ff = np.atleast_1d(ff)[:, None]
+        x2 = (ff / fsrf) ** 2
+        L = L0 / (1 - x2)
+        Q = 2 * np.pi * ff * L / ((R0 + k * np.sqrt(ff)) / (1 - x2) ** 2)
+        return L, Q
+
+    L, Q = lq(f)
+    Lf, Qf = interpolate_LQ(f, L, Q, 750.0)
+    Lt, Qt = lq(750.0)
+    assert np.allclose(Lf, Lt[0], rtol=1e-9)
+    assert np.allclose(Qf, Qt[0], rtol=2e-3)       # PCHIP on a smooth R(f)
+    with pytest.raises(ValueError):
+        interpolate_LQ(f, L, Q, 950.0)
 
 
 def test_drawn_clearance():
@@ -109,9 +132,10 @@ def test_designer_end_to_end():
     assert res["area"].dtype == ver["area"].dtype == np.float64
     # Guard margins larger than the tolerance are capped instead of emptying the result.
     assert len(d.design(Spec(500, 70, 60, L_tol=0.02, L_margin=0.03), top_k=1)) == 1
-    # Frequencies without simulations are rejected, never served from another frequency's cache.
-    with pytest.raises(ValueError, match="no simulation data"):
-        d.candidates(750)
+    # Outside the simulated range there is no extrapolation.
+    for f in (50, 950):
+        with pytest.raises(ValueError, match="outside the simulated range"):
+            d.candidates(f)
 
 
 @needs_data

@@ -62,7 +62,12 @@ designer = get_designer()
 # ------------------------------------------------------------------ sidebar
 with st.sidebar:
     st.header("설계 사양")
-    freq = st.select_slider("동작 주파수 (MHz)", options=list(FREQUENCIES_MHZ), value=700)
+    freq = st.slider("동작 주파수 (MHz)", min_value=int(min(FREQUENCIES_MHZ)), max_value=int(max(FREQUENCIES_MHZ)),
+                     value=700, step=10,
+                     help="ADS 시뮬레이션은 100 MHz 간격입니다. 그 사이 주파수는 LC 공진 모델로 보간합니다.")
+    interpolated = not designer.is_simulated(freq)
+    if interpolated:
+        st.caption("ℹ️ 시뮬레이션되지 않은 주파수 — 인접 주파수로부터 보간")
     L_target = st.number_input("목표 인덕턴스 L (nH)", min_value=1.0, max_value=2000.0, value=40.0, step=1.0)
     q_mode_label = st.radio("Q 조건", ["최소 Q 이상", "목표 Q 근접"], horizontal=True)
     Q_target = st.number_input("목표 품질계수 Q", min_value=1.0, max_value=200.0, value=70.0, step=1.0)
@@ -92,7 +97,8 @@ spec = Spec(freq_mhz=float(freq), L_nH=L_target, Q=Q_target, L_tol=L_tol,
 st.title("Planar Spiral Inductor Designer")
 st.markdown(
     f'<span class="pill">PCB 사각 나선 인덕터</span><span class="pill">{freq} MHz</span>'
-    f'<span class="pill">ADS 시뮬레이션 25만 건 학습</span>'
+    + ('<span class="pill">주파수 보간</span>' if interpolated else "")
+    + f'<span class="pill">ADS 시뮬레이션 25만 건 학습</span>'
     '<p class="muted">목표 L·Q를 입력하면 사양을 만족하는 가장 작은 인덕터 형상(N, L1, L2, W, S)을 찾아줍니다.</p>',
     unsafe_allow_html=True,
 )
@@ -127,7 +133,8 @@ if best is not None:
     kpi(c[1], f"{word} 인덕턴스", f"{best['L']:.1f} nH", f"목표 대비 {best['L_err_%']:+.1f}%")
     kpi(c[2], f"{word} Q", f"{best['Q']:.1f}", f"목표 대비 {best['Q_err_%']:+.1f}%")
     kpi(c[3], "ADS 검증 설계", f"{len(verified)}{'+' if len(verified) == top_k else ''} 건",
-        f"최소 {verified['area'].iloc[0]:.2f} mm²" if len(verified) else "데이터에 일치 설계 없음")
+        f"최소 {verified['area'].iloc[0]:.2f} mm²" if len(verified)
+        else ("이 주파수는 시뮬레이션 없음" if interpolated else "데이터에 일치 설계 없음"))
     st.write("")
     left, right = st.columns([1, 1.25], gap="large")
     with left:
@@ -146,6 +153,9 @@ if best is not None:
         st.dataframe(params, hide_index=True, width="stretch")
         if use_ads:
             note = "근거: ADS로 실제 시뮬레이션된 결과입니다."
+        elif interpolated:
+            note = ("근거: 시뮬레이션되지 않은 주파수 — 인접 주파수 예측을 LC 공진 모델로 보간한 값입니다. "
+                    "최종 설계 전 이 주파수에서 ADS 재검증이 필요합니다.")
         elif best["support_dist"] == 0:
             note = "근거: 시뮬레이션된 형상에 대한 모델 예측. 최종 설계 전 ADS 재검증을 권장합니다."
         else:
@@ -180,7 +190,9 @@ with tab1:
 
 with tab2:
     st.caption("ADS로 실제 시뮬레이션된 데이터 중 사양을 만족하는 설계 (모델 예측 아님).")
-    if verified.empty:
+    if interpolated:
+        st.info(f"{freq} MHz는 시뮬레이션되지 않은 주파수라 ADS 검증 설계가 없습니다.")
+    elif verified.empty:
         st.info("데이터셋에 사양을 직접 만족하는 설계가 없습니다. 모델 추천을 참고하세요.")
     else:
         st.dataframe(verified[SHOW].rename(columns=rename).round(2),

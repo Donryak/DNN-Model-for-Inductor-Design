@@ -15,7 +15,7 @@ from .forward_model import DEFAULT_MODEL_PATH, ForwardModel
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Smallest planar spiral inductor for a given L, Q.")
-    ap.add_argument("--freq", type=float, required=True, help="operating frequency in MHz (100..900)")
+    ap.add_argument("--freq", type=float, required=True, help="operating frequency in MHz, 100-900 (between the simulated 100 MHz steps it is interpolated)")
     ap.add_argument("--L", type=float, required=True, help="target inductance in nH")
     ap.add_argument("--Q", type=float, required=True, help="target quality factor")
     ap.add_argument("--L-tol", type=float, default=5.0, help="L tolerance in %% (default 5)")
@@ -33,8 +33,8 @@ def main(argv: list[str] | None = None) -> None:
 
     dataset = load_dataset()
     freqs = sorted(dataset["freq_mhz"].unique())
-    if a.freq not in freqs:
-        ap.error(f"--freq must be one of the simulated frequencies: {', '.join(f'{f:g}' for f in freqs)}")
+    if not freqs[0] <= a.freq <= freqs[-1]:
+        ap.error(f"--freq must be within the simulated range {freqs[0]:g}-{freqs[-1]:g} MHz (no extrapolation)")
     try:
         spec = Spec(a.freq, a.L, a.Q, a.L_tol / 100, a.Q_mode, a.Q_tol / 100, a.L_margin / 100,
                     a.Q_margin / 100, a.max_l_ratio or None)
@@ -44,6 +44,9 @@ def main(argv: list[str] | None = None) -> None:
     res = designer.design(spec, top_k=a.top)
     ver = designer.verified(spec, top_k=min(a.top, 3))
     pd.set_option("display.width", 140)
+    if not designer.is_simulated(a.freq):
+        print(f"{a.freq:g} MHz was not simulated: L and Q are interpolated from the neighbouring "
+              "frequencies (LC model). No ADS-verified designs exist here; re-simulate before use.\n")
     cols = ["N", "L1", "L2", "W", "S", "L", "Q", "area", "L_err_%", "Q_err_%", "f_over_srf"]
     if res.empty and ver.empty:
         r = designer.achievable_range(a.freq, a.max_l_ratio or None)

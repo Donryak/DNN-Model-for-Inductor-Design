@@ -21,8 +21,9 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
-from .config import DEFAULT_MAX_L_RATIO, FREQUENCIES_MHZ, GEOMETRY_COLS, LEN_STEP, MODEL_DIR, N_STEP, S_VALUES, W_VALUES, f_over_srf
+from .config import DEFAULT_MAX_L_RATIO, GEOMETRY_COLS, LEN_STEP, MODEL_DIR, N_STEP, S_VALUES, W_VALUES, f_over_srf
 from .forward_model import ForwardModel
+from .freq_interp import interpolate_LQ
 
 # Scale used to measure "distance to the nearest simulation" in grid steps.
 # L2 was swept with a 0.8 mm step in places (see the AHK script).
@@ -96,7 +97,7 @@ class Designer:
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self._grid = None
         self._candidates: dict[float, pd.DataFrame] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         sim = self.data[list(GEOMETRY_COLS)].round(3)
         self._data_hash = hashlib.sha1(pd.util.hash_pandas_object(
             self.data[[*GEOMETRY_COLS, "freq_mhz", "L", "Q"]], index=False).values.tobytes()).hexdigest()[:10]
@@ -104,14 +105,22 @@ class Designer:
 
     @property
     def frequencies(self) -> list[float]:
+        """Simulated frequencies (MHz)."""
         return sorted(self.data["freq_mhz"].unique())
+
+    def is_simulated(self, freq_mhz: float) -> bool:
+        return float(freq_mhz) in self.frequencies
+
+    def check_frequency(self, freq_mhz: float) -> None:
+        f, fs = float(freq_mhz), self.frequencies
+        if not fs[0] <= f <= fs[-1]:
+            raise ValueError(f"{f:g} MHz is outside the simulated range {fs[0]:g}-{fs[-1]:g} MHz "
+                             "(no extrapolation)")
 
     def candidates(self, freq_mhz: float) -> pd.DataFrame:
         """Scored candidate table for one frequency (cached in memory and on disk)."""
         freq_mhz = float(freq_mhz)
-        if freq_mhz not in self.frequencies:
-            raise ValueError(f"no simulation data at {freq_mhz:g} MHz; available: "
-                             + ", ".join(f"{f:g}" for f in self.frequencies))
+        self.check_frequency(freq_mhz)
         with self._lock:
             if freq_mhz not in self._candidates:
                 self._candidates[freq_mhz] = self._build(freq_mhz)
@@ -137,21 +146,10 @@ class Designer:
                 return pd.read_parquet(path)
             except Exception:  # stale / unreadable cache: rebuild
                 pass
-        sims = self.data[self.data["freq_mhz"] == freq_mhz]
-        g, dist = self._supported(self._grid_cached(), sims)
-        table = pd.DataFrame(g, columns=list(GEOMETRY_COLS))
-        table["freq_mhz"] = freq_mhz
-        pred = self.model.predict(table)
-        table["L"] = pred["L"].astype("float32")
-        table["Q"] = pred["Q"].astype("float32")
-        base_f = float(min(FREQUENCIES_MHZ))
-        if freq_mhz == base_f:
-            table["L_ratio"] = np.float32(1.0)
+        if self.is_simulated(freq_mhz):
+            table = self._build_simulated(freq_mhz)
         else:
-            L0 = self.model.predict(table.assign(freq_mhz=base_f))["L"].to_numpy()
-            table["L_ratio"] = (table["L"].to_numpy() / L0).astype("float32")
-        table["area"] = (table["L1"] * table["L2"]).round(4)   # float64, same as the dataset
-        table["support_dist"] = dist.astype("float32")
+            table = self._build_interpolated(freq_mhz)
         if path is not None:
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -159,6 +157,52 @@ class Designer:
             except Exception:
                 pass
         return table
+
+    def _build_simulated(self, freq_mhz: float) -> pd.DataFrame:
+        sims = self.data[self.data["freq_mhz"] == freq_mhz]
+        g, dist = self._supported(self._grid_cached(), sims)
+        table = pd.DataFrame(g, columns=list(GEOMETRY_COLS))
+        table["freq_mhz"] = freq_mhz
+        pred = self.model.predict(table)
+        table["L"] = pred["L"].astype("float32")
+        table["Q"] = pred["Q"].astype("float32")
+        base_f = self.frequencies[0]
+        if freq_mhz == base_f:
+            table["L_ratio"] = np.float32(1.0)
+        else:
+            L0 = self.model.predict(table.assign(freq_mhz=base_f))["L"].to_numpy()
+            table["L_ratio"] = (table["L"].to_numpy() / L0).astype("float32")
+        table["area"] = (table["L1"] * table["L2"]).round(4)   # float64, same as the dataset
+        table["support_dist"] = dist.astype("float32")
+        return table
+
+    def _build_interpolated(self, freq_mhz: float) -> pd.DataFrame:
+        """Candidates between two simulated frequencies (see freq_interp.py).
+
+        Support comes from the next simulated frequency ABOVE: self-resonance only
+        gets closer as frequency rises, so a geometry valid there is valid here.
+        L and Q are predicted at every simulated frequency up to that one and
+        interpolated with the LC model.
+        """
+        fs = self.frequencies
+        f_hi = min(f for f in fs if f > freq_mhz)
+        upper = self.candidates(f_hi)
+        table = upper[list(GEOMETRY_COLS)].copy()
+        used = [f for f in fs if f <= f_hi]
+        Ls, Qs = [], []
+        for f in used:
+            p = self.model.predict(table.assign(freq_mhz=f))
+            Ls.append(p["L"].to_numpy())
+            Qs.append(p["Q"].to_numpy())
+        L_f, Q_f = interpolate_LQ(np.array(used), np.vstack(Ls), np.vstack(Qs), freq_mhz)
+        table["freq_mhz"] = freq_mhz
+        table["L"] = L_f.astype("float32")
+        table["Q"] = Q_f.astype("float32")
+        table["L_ratio"] = (L_f / Ls[0]).astype("float32")
+        table["area"] = upper["area"].to_numpy()
+        table["support_dist"] = upper["support_dist"].to_numpy()
+        keep = np.isfinite(L_f) & np.isfinite(Q_f) & (Q_f > 0)
+        return table[keep].reset_index(drop=True)
 
     def _supported(self, grid: np.ndarray, sims: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
         """Grid points the data vouches for at this frequency.
@@ -220,9 +264,8 @@ class Designer:
 
     def verified(self, spec: Spec, top_k: int = 10) -> pd.DataFrame:
         """Simulated (ADS) designs that already meet the spec, smallest first."""
-        sims = self.data[self.data["freq_mhz"] == float(spec.freq_mhz)]
-        if sims.empty:
-            raise ValueError(f"no simulation data at {spec.freq_mhz:g} MHz")
+        self.check_frequency(spec.freq_mhz)
+        sims = self.data[self.data["freq_mhz"] == float(spec.freq_mhz)]   # empty between simulated frequencies
         hits = sims[spec.mask(sims["L"].to_numpy(), sims["Q"].to_numpy(), l_ratio=sims["L_ratio"].to_numpy())]
         cols = [*GEOMETRY_COLS, "freq_mhz", "L", "Q", "area", "L_ratio"]
         return self._rank(hits[cols], spec).head(top_k).reset_index(drop=True)
