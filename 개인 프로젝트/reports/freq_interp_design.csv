@@ -1,0 +1,4 @@
+freq_mhz,specs,interp_success_pct,interp_area_vs_best,direct_success_pct,direct_area_vs_best
+300.0,300,100.0,1.0244,68.0,1.2528
+500.0,300,99.3333,1.0345,92.3333,1.1364
+700.0,300,99.6667,1.0333,96.0,1.1081
