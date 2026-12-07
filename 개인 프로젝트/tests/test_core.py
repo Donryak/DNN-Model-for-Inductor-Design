@@ -43,6 +43,16 @@ def test_spiral_stays_inside_footprint():
     assert spiral_svg(2, 5, 4, 0.2, 0.2).startswith("<svg")
 
 
+@needs_data
+def test_inductance_units_match_s11():
+    from inductor_designer.data import load_raw
+    d = load_raw().dropna(subset=["mag(S(1,1))"]).sample(3000, random_state=0)
+    s = d["mag(S(1,1))"].to_numpy() * np.exp(1j * np.deg2rad(d["phase(S(1,1))"].to_numpy()))
+    z = 50 * (1 + s) / (1 - s)
+    l_true = z.imag / (2 * np.pi * d["freq_mhz"].to_numpy() * 1e6) * 1e9
+    assert np.median(np.abs(d["L"].to_numpy() / l_true - 1)) < 1e-3
+
+
 def test_clean_computes_resonance_ratio():
     df = pd.DataFrame({
         "L": [10, 12, 20], "Q": [50, 50, 50], "N": [1] * 3, "L1": [3] * 3, "L2": [3] * 3,
@@ -68,7 +78,7 @@ def test_clean_drops_resonant_and_infeasible_rows():
 @needs_model
 def test_designer_end_to_end():
     d = Designer(ForwardModel.load(), load_dataset(), cache_dir=None)
-    spec = Spec(500, 700, 60)
+    spec = Spec(500, 70, 60)
     res = d.design(spec, top_k=5)
     assert len(res) == 5
     assert res["area"].is_monotonic_increasing
@@ -93,5 +103,8 @@ def test_forward_model_matches_simulation():
 def test_legacy_model_runs_without_tensorflow():
     pytest.importorskip("h5py")
     from inductor_designer.legacy import LegacyModel
-    out = LegacyModel(700).predict(np.array([[700.0, 60.0]]))
+    m = LegacyModel(700)
+    out = m.predict(np.array([[70.0, 60.0]]))
     assert out.shape == (1, 5)
+    # true-nH input is scaled to the network's 10x training units
+    assert np.allclose(m.raw(np.array([[70.0, 60.0]])), m.raw(np.array([[700.0, 60.0]]), true_nH=False))

@@ -20,8 +20,16 @@ LEN_STEP = 0.1       # mm, L1 / L2
 W_VALUES = (0.10, 0.15, 0.20, 0.25, 0.30)   # mm
 S_VALUES = (0.10, 0.20, 0.25, 0.30)         # mm (0.15 was never simulated)
 
+# The ADS data display computed L with "L=10E9*imag(Z)/(2*pi*freq)". In ADS
+# (as in C/Python) 10E9 means 1e10, so the L column of every CSV is 10x the
+# true inductance in nH. Verified: L recomputed from the stored S11
+# (Z = 50(1+S)/(1-S), L = Im Z / w) is exactly 1/10 of the column for all rows,
+# and only the corrected values agree with the modified-Wheeler formula
+# (see scripts/verify_physics.py). Q is unaffected.
+L_UNIT_CORRECTION = 10.0
+
 # Rows with Q below this are at/near self-resonance: phase(S11) -> 0, so
-# L = Im(Z)/w explodes (values up to 6e4 nH appear). They are not usable
+# L = Im(Z)/w explodes (values up to 6e3 nH appear). They are not usable
 # operating points and are dropped from training.
 MIN_VALID_Q = 10.0
 

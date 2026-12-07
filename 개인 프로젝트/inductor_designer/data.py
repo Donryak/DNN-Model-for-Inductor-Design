@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .config import DATA_DIR, FREQUENCIES_MHZ, GEOMETRY_COLS, MIN_VALID_Q
+from .config import DATA_DIR, FREQUENCIES_MHZ, GEOMETRY_COLS, L_UNIT_CORRECTION, MIN_VALID_Q
 
 
 def geometric_margin(df: pd.DataFrame) -> pd.Series:
@@ -16,7 +16,7 @@ def geometric_margin(df: pd.DataFrame) -> pd.Series:
 
 
 def load_raw(data_dir: Path = DATA_DIR) -> pd.DataFrame:
-    """All frequency files concatenated, with a numeric ``freq_mhz`` column."""
+    """All frequency files concatenated, with a numeric ``freq_mhz`` column and L in true nH."""
     frames = []
     for f in FREQUENCIES_MHZ:
         path = Path(data_dir) / f"frequency_{f}.0MHz.csv"
@@ -24,6 +24,7 @@ def load_raw(data_dir: Path = DATA_DIR) -> pd.DataFrame:
             raise FileNotFoundError(f"dataset file missing: {path}")
         df = pd.read_csv(path)
         df["freq_mhz"] = float(f)
+        df["L"] = df["L"] / L_UNIT_CORRECTION      # CSV stores 10x nH (see config)
         frames.append(df.drop(columns=["freq"], errors="ignore"))
     return pd.concat(frames, ignore_index=True)
 

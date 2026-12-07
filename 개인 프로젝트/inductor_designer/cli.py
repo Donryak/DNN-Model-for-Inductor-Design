@@ -1,6 +1,6 @@
 """Command-line designer.
 
-    python -m inductor_designer.cli --freq 700 --L 400 --Q 70
+    python -m inductor_designer.cli --freq 700 --L 40 --Q 70
 """
 from __future__ import annotations
 

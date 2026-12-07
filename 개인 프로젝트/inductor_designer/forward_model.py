@@ -2,7 +2,7 @@
 
 Why forward instead of the original (L, Q) -> geometry network?
 The inverse mapping is one-to-many: at 700 MHz, 287 different simulated
-geometries satisfy L = 700 nH +/-10 % and Q = 60 +/-10 %. A regression net
+geometries satisfy L = 70 nH +/-10 % and Q = 60 +/-10 %. A regression net
 trained on that averages incompatible answers and returns a geometry that
 matches none of them (the original report measured up to 85 % error).
 The forward mapping is a proper function, so it can be learned accurately

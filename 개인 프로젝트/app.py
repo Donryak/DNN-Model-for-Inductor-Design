@@ -63,7 +63,7 @@ designer = get_designer()
 with st.sidebar:
     st.header("설계 사양")
     freq = st.select_slider("동작 주파수 (MHz)", options=list(FREQUENCIES_MHZ), value=700)
-    L_target = st.number_input("목표 인덕턴스 L (nH)", min_value=1.0, max_value=20000.0, value=400.0, step=10.0)
+    L_target = st.number_input("목표 인덕턴스 L (nH)", min_value=1.0, max_value=2000.0, value=40.0, step=1.0)
     q_mode_label = st.radio("Q 조건", ["최소 Q 이상", "목표 Q 근접"], horizontal=True)
     Q_target = st.number_input("목표 품질계수 Q", min_value=1.0, max_value=200.0, value=70.0, step=1.0)
     with st.expander("허용 오차 · 옵션", expanded=False):
