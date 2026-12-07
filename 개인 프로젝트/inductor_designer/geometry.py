@@ -29,6 +29,28 @@ def spiral_centerline(N: float, L1: float, L2: float, W: float, S: float) -> np.
     return np.asarray(pts)
 
 
+def min_clearance(N: float, L1: float, L2: float, W: float, S: float) -> float:
+    """Smallest edge-to-edge gap (mm) between non-adjacent parallel trace segments
+    of the drawn spiral (inf when there is only one turn's worth of sides).
+
+    The original feasibility rule min(L1, L2) > 2NW + (2N-1)S assumes whole
+    turns; with a fractional N the drawing can come closer than S.
+    """
+    p = spiral_centerline(N, L1, L2, W, S)
+    segs = list(zip(p[:-1], p[1:]))
+    best = np.inf
+    for i, (a, b) in enumerate(segs):
+        for c, e in segs[i + 2:]:
+            for ax in (0, 1):                       # 0: vertical segments (same x), 1: horizontal
+                o = 1 - ax
+                if abs(a[ax] - b[ax]) < 1e-12 and abs(c[ax] - e[ax]) < 1e-12:
+                    lo = max(min(a[o], b[o]), min(c[o], e[o]))
+                    hi = min(max(a[o], b[o]), max(c[o], e[o]))
+                    if hi > lo + 1e-9:
+                        best = min(best, abs(a[ax] - c[ax]))
+    return float(best - W)
+
+
 def trace_length(N: float, L1: float, L2: float, W: float, S: float) -> float:
     p = spiral_centerline(N, L1, L2, W, S)
     return float(np.sum(np.hypot(*np.diff(p, axis=0).T)))

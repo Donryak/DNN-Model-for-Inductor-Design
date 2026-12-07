@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent          # .../개인 프로젝트
 REPO_DIR = PROJECT_DIR.parent                                  # repository root
 DATA_DIR = REPO_DIR / "DATASET"                                # original ADS export (read-only)
@@ -41,8 +43,7 @@ DEFAULT_MAX_L_RATIO = 1.3
 
 
 def f_over_srf(l_ratio):
-    """Approximate f / f_SRF from the inductance rise ratio L(f) / L(100 MHz)."""
-    import numpy as np
-
-    r = np.maximum(np.asarray(l_ratio, dtype=float), 1.0)
+    """Approximate f / f_SRF from the inductance rise ratio L(f) / L(100 MHz) (NaN stays NaN)."""
+    r = np.asarray(l_ratio, dtype=float)
+    r = np.where(np.isnan(r), np.nan, np.maximum(r, 1.0))
     return np.sqrt(1.0 - 1.0 / r)

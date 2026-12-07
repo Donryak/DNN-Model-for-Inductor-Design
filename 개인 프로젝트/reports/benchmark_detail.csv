@@ -280,7 +280,7 @@ freq_mhz,L,Q,best_area,A_ok,A_area_ratio,A_L_err_%,B_ok_est,B_L_err_%,B_on_grid,
 100.0,129.1352,44.661,35.36,True,1.0385,6.6495,True,1.6399,True,True,1.2941,False,,True,False,,0.7212,1.0
 100.0,38.9268,51.571,19.35,True,1.0,6.9104,False,28.1158,False,True,1.5855,False,,True,False,,0.8863,0.8004
 100.0,31.4237,50.092,15.91,True,1.0233,6.5778,False,14.6031,False,True,1.6631,False,,True,False,,0.8837,1.0
-100.0,14.8396,49.275,9.28,True,1.0625,3.0789,True,4.8978,False,True,1.4289,False,,True,False,,0.8437,1.0
+100.0,14.8396,49.275,9.28,True,1.0625,3.0789,True,4.8978,False,True,1.4289,False,,True,False,,0.8438,1.0
 100.0,13.0697,41.19,6.96,True,1.0,8.2764,False,14.8294,False,True,1.8103,False,,True,False,,0.7601,1.0
 100.0,9.0967,40.416,5.2,True,1.05,5.5009,False,28.9227,False,True,1.9692,False,,True,False,,0.8077,1.0
 100.0,30.0486,38.182,5.04,True,1.0317,4.9234,False,18.3227,False,True,1.7143,False,,True,False,,1.004,0.0
@@ -364,7 +364,7 @@ freq_mhz,L,Q,best_area,A_ok,A_area_ratio,A_L_err_%,B_ok_est,B_L_err_%,B_on_grid,
 200.0,69.4361,57.74,11.25,True,1.1111,0.9187,True,6.4055,False,True,2.5884,False,,True,False,,0.9333,0.5
 200.0,13.8878,65.211,8.16,True,1.1336,6.9485,False,10.8023,False,True,1.5833,False,,True,False,,0.8824,1.0
 200.0,20.7093,63.236,11.1,True,1.0405,5.1643,False,18.994,False,True,1.4775,False,,True,False,,0.8,1.0
-200.0,23.488,58.979,6.25,True,1.8816,7.6039,False,30.4544,False,True,3.168,False,,True,False,,1.0672,1.0
+200.0,23.488,58.979,6.25,True,1.8816,7.6039,False,30.4544,False,True,3.168,False,,True,False,,0.9984,0.125
 200.0,26.459,64.302,13.6,True,1.0294,6.4579,False,31.4582,False,True,1.8353,False,,True,False,,0.6618,1.0
 200.0,9.8715,63.431,7.0,True,1.0,7.0648,False,15.6229,False,True,1.65,False,,True,False,,0.8929,1.0
 200.0,41.2238,71.716,20.21,True,1.0,6.2908,True,1.9973,True,True,1.7457,False,,True,False,,0.8709,0.781
@@ -617,7 +617,7 @@ freq_mhz,L,Q,best_area,A_ok,A_area_ratio,A_L_err_%,B_ok_est,B_L_err_%,B_on_grid,
 300.0,15.516,61.739,4.4,True,1.9091,1.9374,False,32.1644,False,True,10.375,False,,True,False,,1.0455,0.3202
 300.0,19.7588,72.163,9.84,True,1.1026,6.7038,False,16.7117,False,True,1.6667,False,,True,False,,0.8333,1.0
 300.0,11.6083,65.116,6.3,True,1.0159,6.8977,False,25.2895,False,True,1.8889,False,,True,False,,0.7667,1.0
-300.0,1.4351,67.661,4.8,True,1.4062,4.16,False,156.8214,True,True,2.4792,False,,True,False,,0.9187,1.0
+300.0,1.4351,67.661,4.8,True,1.4062,4.16,False,156.8214,True,True,2.4792,False,,True,False,,0.9188,1.0
 300.0,10.4505,73.167,7.25,True,1.04,2.5157,False,11.6735,False,True,1.6386,False,,True,False,,0.8621,1.0
 300.0,54.428,80.584,27.5,True,1.0022,4.4348,True,4.5312,True,True,1.3644,True,True,True,False,,0.5727,1.0
 300.0,1.7235,66.462,7.5,True,1.0,3.3188,False,121.5562,True,True,1.68,False,,True,False,,0.5333,1.0
@@ -2016,7 +2016,7 @@ freq_mhz,L,Q,best_area,A_ok,A_area_ratio,A_L_err_%,B_ok_est,B_L_err_%,B_on_grid,
 700.0,19.1714,89.368,9.36,True,1.0,5.069,True,2.5371,False,True,1.5021,False,,True,False,,0.8462,1.0
 700.0,26.3182,72.01,4.4,True,1.0,5.7994,False,21.7353,False,True,1.875,False,,True,True,True,1.0,0.125
 700.0,2.4295,94.155,6.75,True,1.0,2.5396,False,33.0851,False,True,1.7067,False,,True,False,,0.7496,0.742
-700.0,36.6371,82.473,5.94,True,1.1481,5.3812,False,27.4497,False,True,3.6397,False,,True,False,,1.0522,0.0
+700.0,36.6371,82.473,5.94,True,1.1481,5.3812,False,27.4497,False,True,3.6397,False,,True,False,,1.0505,0.125
 700.0,26.6232,82.182,5.25,True,1.0514,3.9695,False,75.3879,False,True,4.1181,False,,True,True,True,1.0514,0.125
 700.0,11.2216,87.349,6.0,True,1.035,5.4823,False,36.246,False,True,1.9833,False,,True,False,,0.77,1.0
 700.0,14.8558,86.52,7.68,True,1.0,3.6195,False,25.1692,False,True,1.7344,False,,True,False,,0.7786,1.0
@@ -2187,14 +2187,14 @@ freq_mhz,L,Q,best_area,A_ok,A_area_ratio,A_L_err_%,B_ok_est,B_L_err_%,B_on_grid,
 800.0,14.3466,82.751,7.2,True,1.0208,7.9468,False,48.7996,False,True,4.8389,False,,True,False,,0.6708,1.0
 800.0,8.3826,85.118,4.62,True,1.039,4.8326,True,7.4146,True,True,3.1255,False,,True,False,,0.8658,1.0
 800.0,7.855,88.881,4.62,True,1.0,5.254,False,35.8672,False,True,2.2857,False,,True,False,,0.8658,1.0
-800.0,12.0696,93.688,6.72,True,1.0,3.3398,False,10.1662,True,True,1.7202,False,,True,False,,0.7187,1.0
+800.0,12.0696,93.688,6.72,True,1.0,3.3398,False,10.1662,True,True,1.7202,False,,True,False,,0.7188,1.0
 800.0,25.5812,96.635,12.24,True,1.0245,5.78,True,4.114,False,True,1.2696,False,,True,False,,0.817,1.0
 800.0,17.6348,91.813,8.4,True,1.1,8.0256,False,12.9391,False,True,1.6286,False,,True,False,,0.825,1.0
 800.0,6.5191,87.368,4.2,True,1.0,2.7673,False,10.9951,True,True,3.0857,False,,True,False,,0.9524,1.0
 800.0,24.0937,60.821,4.41,True,6.61,6.1078,False,51.6731,False,True,8.1361,False,,True,False,,0.907,0.0
 800.0,2.5495,109.722,6.75,True,1.0,7.1034,False,32.097,False,True,1.8637,False,,True,False,,0.9185,1.0
 800.0,10.9945,92.005,6.0,True,1.0,6.6024,False,19.8605,False,True,1.87,False,,True,False,,0.77,1.0
-800.0,30.121,85.753,5.52,True,2.4511,5.957,False,20.6596,False,True,3.2717,False,,True,False,,1.1739,0.125
+800.0,30.121,85.753,5.52,True,2.4511,5.957,False,20.6596,False,True,3.2717,False,,True,False,,1.1304,0.125
 800.0,15.4302,99.65,7.92,True,1.1515,6.8476,False,28.984,False,True,1.7172,False,,True,False,,0.7879,1.0
 800.0,38.6291,60.894,25.0,True,1.0,1.1207,True,8.129,False,True,1.2296,False,,True,False,,0.35,1.0
 800.0,5.5391,88.16,4.2,True,1.0,7.503,True,3.2136,True,True,3.1714,False,,True,False,,0.9524,0.0
@@ -2242,7 +2242,7 @@ freq_mhz,L,Q,best_area,A_ok,A_area_ratio,A_L_err_%,B_ok_est,B_L_err_%,B_on_grid,
 800.0,28.6839,87.886,12.8,True,1.0117,6.7595,False,16.6784,False,True,1.3453,False,,True,False,,0.8062,1.0
 800.0,5.3079,87.311,4.4,True,1.0,4.6855,False,20.4466,False,True,2.3955,False,,True,False,,0.9091,0.5
 800.0,5.7799,88.426,4.2,True,1.0,3.0243,True,0.7201,True,True,3.2595,False,,True,False,,0.9524,1.0
-800.0,1.4281,99.339,4.8,True,1.4062,4.1874,False,157.7355,False,True,2.4792,False,,True,False,,0.9187,1.0
+800.0,1.4281,99.339,4.8,True,1.4062,4.1874,False,157.7355,False,True,2.4792,False,,True,False,,0.9188,1.0
 800.0,21.2932,99.015,11.1,True,1.0414,6.3509,False,12.5173,False,True,1.3622,False,,True,False,,0.7351,1.0
 800.0,21.2916,90.433,9.6,True,1.05,3.5775,False,12.3162,False,True,1.5438,False,,True,False,,0.85,1.0
 800.0,18.8918,89.859,9.36,True,1.0,1.1799,False,23.5925,False,True,1.5417,False,,True,False,,0.7949,1.0
@@ -2584,7 +2584,7 @@ freq_mhz,L,Q,best_area,A_ok,A_area_ratio,A_L_err_%,B_ok_est,B_L_err_%,B_on_grid,
 900.0,1.6584,102.854,7.5,True,1.0,0.0,False,134.459,False,True,1.68,False,,True,False,,0.5333,1.0
 900.0,12.8736,101.423,6.72,True,1.1071,6.3222,False,37.5259,False,True,1.9732,False,,True,False,,0.8125,1.0
 900.0,3.4433,89.533,4.6,True,1.087,2.4918,False,13.689,False,True,1.6304,False,,True,False,,0.8696,1.0
-900.0,1.4278,104.54,4.8,True,1.4062,4.1883,False,172.3258,False,True,2.625,False,,True,False,,0.9187,1.0
+900.0,1.4278,104.54,4.8,True,1.4062,4.1883,False,172.3258,False,True,2.625,False,,True,False,,0.9188,1.0
 900.0,8.8655,101.682,5.75,True,1.1739,5.3646,False,36.3829,False,True,2.0035,False,,True,False,,0.9391,1.0
 900.0,23.3361,97.828,10.88,True,1.0312,6.5461,True,7.275,False,True,1.3897,False,,True,False,,0.7941,1.0
 900.0,20.4946,92.719,9.36,True,1.0,6.1284,False,14.2996,False,True,1.5021,False,,True,False,,0.8462,1.0

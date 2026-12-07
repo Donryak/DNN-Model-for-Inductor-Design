@@ -11,7 +11,7 @@ from inductor_designer.config import DATA_DIR, LEGACY_MODEL_DIR  # noqa: E402
 from inductor_designer.data import clean, geometric_margin, load_dataset  # noqa: E402
 from inductor_designer.designer import Designer, Spec, full_grid  # noqa: E402
 from inductor_designer.forward_model import DEFAULT_MODEL_PATH, ForwardModel  # noqa: E402
-from inductor_designer.geometry import spiral_centerline, spiral_svg  # noqa: E402
+from inductor_designer.geometry import min_clearance, spiral_centerline, spiral_svg  # noqa: E402
 
 needs_data = pytest.mark.skipif(not DATA_DIR.exists(), reason="dataset not present")
 needs_model = pytest.mark.skipif(not DEFAULT_MODEL_PATH.exists(), reason="run scripts/train.py first")
@@ -26,6 +26,23 @@ def test_spec_mask_min_and_match():
     assert g.mask(L, Q, guard=True).tolist() == [True, False, False, False]
     m = Spec(700, 100, 50, L_tol=0.05, Q_mode="match", Q_tol=0.1)
     assert m.mask(np.array([100, 100]), np.array([54, 56])).tolist() == [True, False]
+
+
+def test_spec_guards():
+    # Unknown resonance ratio cannot prove the design is safe.
+    s = Spec(700, 100, 50)
+    assert s.mask(np.array([100, 100]), np.array([60, 60]), l_ratio=np.array([1.1, np.nan])).tolist() == [True, False]
+    assert Spec(700, 100, 50, max_l_ratio=None).mask(np.array([100]), np.array([60]), l_ratio=np.array([np.nan]))[0]
+    # Margin is capped at half the tolerance.
+    assert Spec(700, 100, 50, L_tol=0.02, L_margin=0.05).effective_margins()[0] == pytest.approx(0.01)
+    for bad in (dict(L_nH=0), dict(Q=-1), dict(L_tol=0), dict(L_margin=-0.1), dict(Q_mode="x"), dict(max_l_ratio=0.5)):
+        with pytest.raises(ValueError):
+            Spec(**{"freq_mhz": 700, "L_nH": 100, "Q": 50, **bad})
+
+
+def test_drawn_clearance():
+    assert min_clearance(3, 6, 6, 0.2, 0.2) == pytest.approx(0.2)      # whole turns: exactly S
+    assert min_clearance(0.75, 6, 6, 0.2, 0.2) == pytest.approx(6 - 0.2 - 0.2)  # opposite sides of one turn
 
 
 def test_grid_is_feasible_and_on_sweep_values():
@@ -88,6 +105,13 @@ def test_designer_end_to_end():
     assert len(ver) and spec.mask(ver["L"].to_numpy(), ver["Q"].to_numpy(), l_ratio=ver["L_ratio"].to_numpy()).all()
     # Model's pick should be within ~10% of the best simulated footprint.
     assert res["area"].iat[0] <= ver["area"].iat[0] * 1.1
+    # Same dtype as the dataset so model and ADS areas compare exactly (no float32 ties).
+    assert res["area"].dtype == ver["area"].dtype == np.float64
+    # Guard margins larger than the tolerance are capped instead of emptying the result.
+    assert len(d.design(Spec(500, 70, 60, L_tol=0.02, L_margin=0.03), top_k=1)) == 1
+    # Frequencies without simulations are rejected, never served from another frequency's cache.
+    with pytest.raises(ValueError, match="no simulation data"):
+        d.candidates(750)
 
 
 @needs_data

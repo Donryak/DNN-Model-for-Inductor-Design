@@ -18,7 +18,7 @@ from inductor_designer.config import FREQUENCIES_MHZ, REPORT_DIR  # noqa: E402
 from inductor_designer.data import load_dataset  # noqa: E402
 from inductor_designer.designer import Designer, Spec  # noqa: E402
 from inductor_designer.forward_model import DEFAULT_MODEL_PATH, ForwardModel  # noqa: E402
-from inductor_designer.geometry import spiral_svg, trace_length  # noqa: E402
+from inductor_designer.geometry import min_clearance, spiral_svg, trace_length  # noqa: E402
 
 st.set_page_config(page_title="Planar Inductor Designer", page_icon="🌀", layout="wide")
 
@@ -114,7 +114,8 @@ if results.empty and verified.empty:
     best = None
 else:
     # Prefer a real ADS result when it is at least as small as the model's pick.
-    use_ads = len(verified) and (results.empty or verified["area"].iat[0] <= results["area"].iat[0])
+    use_ads = bool(len(verified)) and (results.empty
+                                       or round(float(verified["area"].iat[0]), 4) <= round(float(results["area"].iat[0]), 4))
     best = (verified if use_ads else results).iloc[0]
     source = "ADS 실측 설계" if use_ads else "모델 예측 설계"
 
@@ -140,7 +141,7 @@ if best is not None:
             "값": [f"{best['N']:g} 회", f"{best['L1']:g} mm", f"{best['L2']:g} mm",
                    f"{best['W']:g} mm", f"{best['S']:g} mm",
                    f"{trace_length(best['N'], best['L1'], best['L2'], best['W'], best['S']):.1f} mm",
-                   f"≈ {best['f_over_srf']:.2f}"],
+                   "알 수 없음" if pd.isna(best["f_over_srf"]) else f"≈ {best['f_over_srf']:.2f}"],
         })
         st.dataframe(params, hide_index=True, width="stretch")
         if use_ads:
@@ -150,6 +151,10 @@ if best is not None:
         else:
             note = "근거: 시뮬레이션 격자 사이 형상의 모델 예측(보간). 최종 설계 전 ADS 재검증을 권장합니다."
         st.markdown(f'<p class="muted">{note}</p>', unsafe_allow_html=True)
+    gap = min_clearance(best["N"], best["L1"], best["L2"], best["W"], best["S"])
+    if gap < best["S"] - 1e-9:
+        left.caption(f"⚠ 그림은 개략도입니다. 소수 턴 수에서 이 그림의 최소 선간 간격은 {gap:.2f} mm로 S보다 좁습니다. "
+                     "ADS 레이아웃의 실제 배선 규칙은 원본 자료로 확인되지 않았습니다.")
 
 # ------------------------------------------------------------------ tabs
 tab1, tab2, tab3, tab4, tab5 = st.tabs(["추천 후보", "ADS 검증 설계", "설계 공간", "주파수 비교", "모델 신뢰도"])
@@ -186,35 +191,42 @@ with tab3:
     if max_ratio is not None:
         cand = cand[cand["L_ratio"] <= max_ratio]
     sample = cand.sample(min(len(cand), 15000), random_state=0)
-    fig = go.Figure()
-    fig.add_trace(go.Scattergl(
-        x=sample["L"], y=sample["Q"], mode="markers",
-        marker=dict(size=4, color=sample["area"], colorscale="Viridis", opacity=.55,
-                    colorbar=dict(title="면적 mm²")),
-        hovertemplate="L %{x:.1f} nH<br>Q %{y:.1f}<extra></extra>", name="후보 형상"))
-    q_lo = Q_target if spec.Q_mode == "min" else Q_target * (1 - Q_tol)
-    q_hi = sample["Q"].max() * 1.02 if spec.Q_mode == "min" else Q_target * (1 + Q_tol)
-    fig.add_shape(type="rect", x0=L_target * (1 - L_tol), x1=L_target * (1 + L_tol), y0=q_lo, y1=q_hi,
-                  line=dict(color="#e4572e", width=2), fillcolor="rgba(228,87,46,.12)")
-    if best is not None:
-        fig.add_trace(go.Scatter(x=[best["L"]], y=[best["Q"]], mode="markers", name="추천",
-                                 marker=dict(size=14, color="#e4572e", symbol="star", line=dict(color="white", width=1))))
-    fig.update_layout(height=480, xaxis_type="log", xaxis_title="인덕턴스 L (nH, log)", yaxis_title="Q",
-                      margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.08))
-    st.plotly_chart(fig, width="stretch")
-    st.caption("점 하나가 설계 후보 1개. 빨간 상자가 입력한 사양 영역입니다.")
+    if sample.empty:
+        st.info("이 조건에서 표시할 후보가 없습니다.")
+    else:
+        fig = go.Figure()
+        fig.add_trace(go.Scattergl(
+            x=sample["L"], y=sample["Q"], mode="markers",
+            marker=dict(size=4, color=sample["area"], colorscale="Viridis", opacity=.55,
+                        colorbar=dict(title="면적 mm²")),
+            hovertemplate="L %{x:.1f} nH<br>Q %{y:.1f}<extra></extra>", name="후보 형상"))
+        q_lo = Q_target if spec.Q_mode == "min" else Q_target * (1 - Q_tol)
+        q_hi = sample["Q"].max() * 1.02 if spec.Q_mode == "min" else Q_target * (1 + Q_tol)
+        q_hi = max(q_hi, q_lo * 1.02)   # keep the box upright when the target exceeds every candidate
+        fig.add_shape(type="rect", x0=L_target * (1 - L_tol), x1=L_target * (1 + L_tol), y0=q_lo, y1=q_hi,
+                      line=dict(color="#e4572e", width=2), fillcolor="rgba(228,87,46,.12)")
+        if best is not None:
+            fig.add_trace(go.Scatter(x=[best["L"]], y=[best["Q"]], mode="markers", name="추천",
+                                     marker=dict(size=14, color="#e4572e", symbol="star", line=dict(color="white", width=1))))
+        fig.update_layout(height=480, xaxis_type="log", xaxis_title="인덕턴스 L (nH, log)", yaxis_title="Q",
+                          margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.08))
+        st.plotly_chart(fig, width="stretch")
+        st.caption("점 하나가 설계 후보 1개. 빨간 상자가 입력한 사양 영역입니다.")
 
 with tab4:
-    st.caption("같은 L·Q 사양을 주파수별로 설계했을 때 최소 면적. (처음 실행 시 주파수당 수 초 소요)")
+    st.caption("같은 L·Q 사양을 주파수별로 설계했을 때 최소 면적(모델 추천과 ADS 실측 중 작은 쪽). "
+               "(처음 실행 시 주파수당 수 초 소요)")
     if st.button("전체 주파수 비교 실행"):
         rows = []
         prog = st.progress(0.0)
         for i, f in enumerate(FREQUENCIES_MHZ):
-            r = designer.design(Spec(float(f), L_target, Q_target, L_tol, spec.Q_mode, Q_tol, L_margin, Q_margin, max_ratio), top_k=1)
-            rows.append({"주파수(MHz)": f, "최소 면적(mm²)": r["area"].iat[0] if len(r) else np.nan,
-                         "N": r["N"].iat[0] if len(r) else None, "L1": r["L1"].iat[0] if len(r) else None,
-                         "L2": r["L2"].iat[0] if len(r) else None, "W": r["W"].iat[0] if len(r) else None,
-                         "S": r["S"].iat[0] if len(r) else None})
+            sp = Spec(float(f), L_target, Q_target, L_tol, spec.Q_mode, Q_tol, L_margin, Q_margin, max_ratio)
+            opts = [t.iloc[0].to_dict() | {"출처": src}
+                    for t, src in ((designer.design(sp, top_k=1), "모델"), (designer.verified(sp, top_k=1), "ADS"))
+                    if len(t)]
+            r = min(opts, key=lambda o: (round(o["area"], 4), o["출처"] != "ADS")) if opts else None
+            rows.append({"주파수(MHz)": f, "최소 면적(mm²)": r["area"] if r else np.nan,
+                         **{k: (r[k] if r else None) for k in ("N", "L1", "L2", "W", "S", "출처")}})
             prog.progress((i + 1) / len(FREQUENCIES_MHZ))
         comp = pd.DataFrame(rows)
         bar = go.Figure(go.Bar(x=comp["주파수(MHz)"].astype(str), y=comp["최소 면적(mm²)"], marker_color=ACCENT))

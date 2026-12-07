@@ -25,30 +25,42 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--Q-margin", type=float, default=2.0, help="Q model-error guard band in %%")
     ap.add_argument("--max-l-ratio", type=float, default=1.3,
                     help="self-resonance guard: max L(f)/L(100 MHz); 0 disables (default 1.3)")
-    ap.add_argument("--top", type=int, default=10)
+    ap.add_argument("--top", type=int, default=10, help="number of candidates to show (>= 1)")
     ap.add_argument("--csv", help="write the candidates to this CSV file")
     a = ap.parse_args(argv)
+    if a.top < 1:
+        ap.error("--top must be >= 1")
 
-    model = ForwardModel.load(DEFAULT_MODEL_PATH)
-    designer = Designer(model, load_dataset())
-    spec = Spec(a.freq, a.L, a.Q, a.L_tol / 100, a.Q_mode, a.Q_tol / 100, a.L_margin / 100, a.Q_margin / 100,
-                a.max_l_ratio or None)
+    dataset = load_dataset()
+    freqs = sorted(dataset["freq_mhz"].unique())
+    if a.freq not in freqs:
+        ap.error(f"--freq must be one of the simulated frequencies: {', '.join(f'{f:g}' for f in freqs)}")
+    try:
+        spec = Spec(a.freq, a.L, a.Q, a.L_tol / 100, a.Q_mode, a.Q_tol / 100, a.L_margin / 100,
+                    a.Q_margin / 100, a.max_l_ratio or None)
+    except ValueError as e:
+        ap.error(str(e))
+    designer = Designer(ForwardModel.load(DEFAULT_MODEL_PATH), dataset)
     res = designer.design(spec, top_k=a.top)
+    ver = designer.verified(spec, top_k=min(a.top, 3))
     pd.set_option("display.width", 140)
-    if res.empty:
+    cols = ["N", "L1", "L2", "W", "S", "L", "Q", "area", "L_err_%", "Q_err_%", "f_over_srf"]
+    if res.empty and ver.empty:
         r = designer.achievable_range(a.freq, a.max_l_ratio or None)
         print(f"No design meets the spec. Range at {a.freq:g} MHz: "
               f"L {r['L_min']:.1f}-{r['L_max']:.0f} nH, Q {r['Q_min']:.1f}-{r['Q_max']:.1f}")
         return
-    cols = ["N", "L1", "L2", "W", "S", "L", "Q", "area", "L_err_%", "Q_err_%", "f_over_srf"]
-    print("Model-based recommendations (smallest area first):")
-    print(res[cols].round(3).to_string(index=False))
-    ver = designer.verified(spec, top_k=3)
+    if res.empty:
+        print("No model-based candidate clears the guard bands (try smaller --L-margin/--Q-margin).")
+    else:
+        print("Model-based recommendations (smallest area first):")
+        print(res[cols].round(3).to_string(index=False))
     if len(ver):
         print("\nADS-simulated designs that meet the spec:")
         print(ver[cols].round(3).to_string(index=False))
     if a.csv:
-        res[cols].to_csv(a.csv, index=False)
+        out = pd.concat([res[cols].assign(source="model"), ver[cols].assign(source="ADS")], ignore_index=True)
+        out.to_csv(a.csv, index=False)
         print(f"\nwritten {a.csv}")
 
 
