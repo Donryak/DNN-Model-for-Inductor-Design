@@ -1,0 +1,215 @@
+"""Planar Inductor Designer - web UI.
+
+    streamlit run app.py
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import plotly.graph_objects as go  # noqa: E402
+import streamlit as st  # noqa: E402
+
+from inductor_designer.config import FREQUENCIES_MHZ, REPORT_DIR  # noqa: E402
+from inductor_designer.data import load_dataset  # noqa: E402
+from inductor_designer.designer import Designer, Spec  # noqa: E402
+from inductor_designer.forward_model import DEFAULT_MODEL_PATH, ForwardModel  # noqa: E402
+from inductor_designer.geometry import spiral_svg, trace_length  # noqa: E402
+
+st.set_page_config(page_title="Planar Inductor Designer", page_icon="🌀", layout="wide")
+
+ACCENT = "#2a6fdb"
+st.markdown(
+    """
+    <style>
+      .block-container {padding-top: 2rem; max-width: 1280px;}
+      h1, h2, h3 {letter-spacing: -0.01em;}
+      .kpi {border: 1px solid rgba(128,128,128,.25); border-radius: 12px; padding: 14px 16px;}
+      .kpi .label {font-size: .8rem; opacity: .7; margin-bottom: 2px;}
+      .kpi .value {font-size: 1.55rem; font-weight: 650; font-variant-numeric: tabular-nums;}
+      .kpi .sub {font-size: .8rem; opacity: .65;}
+      .pill {display:inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem;
+             background: rgba(42,111,219,.12); color: #2a6fdb; margin-right: 6px;}
+      .muted {opacity: .7; font-size: .9rem;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+@st.cache_resource(show_spinner="모델과 데이터를 불러오는 중…")
+def get_designer() -> Designer:
+    data = load_dataset()
+    if DEFAULT_MODEL_PATH.exists():
+        model = ForwardModel.load(DEFAULT_MODEL_PATH)
+    else:  # first launch: train (about a minute)
+        model = ForwardModel().fit(data)
+        model.save(DEFAULT_MODEL_PATH)
+    return Designer(model, data)
+
+
+def kpi(col, label: str, value: str, sub: str = "") -> None:
+    col.markdown(f'<div class="kpi"><div class="label">{label}</div><div class="value">{value}</div>'
+                 f'<div class="sub">{sub}</div></div>', unsafe_allow_html=True)
+
+
+designer = get_designer()
+
+# ------------------------------------------------------------------ sidebar
+with st.sidebar:
+    st.header("설계 사양")
+    freq = st.select_slider("동작 주파수 (MHz)", options=list(FREQUENCIES_MHZ), value=700)
+    L_target = st.number_input("목표 인덕턴스 L (nH)", min_value=1.0, max_value=20000.0, value=700.0, step=10.0)
+    q_mode_label = st.radio("Q 조건", ["최소 Q 이상", "목표 Q 근접"], horizontal=True)
+    Q_target = st.number_input("목표 품질계수 Q", min_value=1.0, max_value=200.0, value=60.0, step=1.0)
+    with st.expander("허용 오차 · 옵션", expanded=False):
+        L_tol = st.slider("L 허용 오차 (±%)", 1, 20, 5) / 100
+        Q_tol = st.slider("Q 허용 오차 (±%) · 근접 모드", 1, 30, 10) / 100
+        margin = st.slider("모델 오차 안전 마진 (%)", 0.0, 5.0, 2.5, 0.5,
+                           help="예측값이 사양을 이만큼 여유 있게 만족해야 후보로 인정합니다. "
+                                "검증 데이터에서 모델 오차의 95%가 약 2.5% 이내입니다.") / 100
+        top_k = st.slider("표시할 후보 수", 5, 50, 15)
+    st.caption("최적화 목표: 사양을 만족하는 설계 중 **면적 L1×L2 최소**")
+
+spec = Spec(freq_mhz=float(freq), L_nH=L_target, Q=Q_target, L_tol=L_tol,
+            Q_mode="min" if q_mode_label.startswith("최소") else "match", Q_tol=Q_tol, margin=margin)
+
+# ------------------------------------------------------------------ header
+st.title("Planar Spiral Inductor Designer")
+st.markdown(
+    f'<span class="pill">PCB 사각 나선 인덕터</span><span class="pill">{freq} MHz</span>'
+    f'<span class="pill">ADS 시뮬레이션 25만 건 학습</span>'
+    '<p class="muted">목표 L·Q를 입력하면 사양을 만족하는 가장 작은 인덕터 형상(N, L1, L2, W, S)을 찾아줍니다.</p>',
+    unsafe_allow_html=True,
+)
+
+with st.spinner(f"{freq} MHz 설계 공간 계산 중… (주파수당 최초 1회)"):
+    results = designer.design(spec, top_k=top_k)
+    verified = designer.verified(spec, top_k=top_k)
+    rng = designer.achievable_range(freq)
+
+if results.empty:
+    st.error("사양을 만족하는 설계를 찾지 못했습니다.")
+    st.markdown(
+        f"- {freq} MHz에서 탐색 범위가 만들 수 있는 범위: **L {rng['L_min']:.1f} ~ {rng['L_max']:.0f} nH**, "
+        f"**Q {rng['Q_min']:.1f} ~ {rng['Q_max']:.1f}**\n"
+        "- 허용 오차를 넓히거나, Q 조건을 낮추거나, 다른 주파수를 선택해 보세요. "
+        "‘설계 공간’ 탭에서 가능한 L–Q 영역을 확인할 수 있습니다."
+    )
+    best = None
+else:
+    best = results.iloc[0]
+
+# ------------------------------------------------------------------ best design
+if best is not None:
+    c = st.columns(4)
+    kpi(c[0], "최소 면적", f"{best['area']:.2f} mm²", f"{best['L1']:g} × {best['L2']:g} mm")
+    kpi(c[1], "예측 인덕턴스", f"{best['L']:.1f} nH", f"목표 대비 {best['L_err_%']:+.1f}%")
+    kpi(c[2], "예측 Q", f"{best['Q']:.1f}", f"목표 대비 {best['Q_err_%']:+.1f}%")
+    kpi(c[3], "ADS 검증 설계", f"{len(verified)}{'+' if len(verified) == top_k else ''} 건",
+        f"최소 {verified['area'].iloc[0]:.2f} mm²" if len(verified) else "데이터에 일치 설계 없음")
+    st.write("")
+    left, right = st.columns([1, 1.25], gap="large")
+    with left:
+        st.subheader("추천 레이아웃")
+        st.markdown(spiral_svg(best["N"], best["L1"], best["L2"], best["W"], best["S"], size_px=420),
+                    unsafe_allow_html=True)
+    with right:
+        st.subheader("형상 파라미터")
+        params = pd.DataFrame({
+            "파라미터": ["턴 수 N", "가로 L1", "세로 L2", "선폭 W", "간격 S", "트레이스 길이"],
+            "값": [f"{best['N']:g} 회", f"{best['L1']:g} mm", f"{best['L2']:g} mm",
+                   f"{best['W']:g} mm", f"{best['S']:g} mm",
+                   f"{trace_length(best['N'], best['L1'], best['L2'], best['W'], best['S']):.1f} mm"],
+        })
+        st.dataframe(params, hide_index=True, width="stretch")
+        near = "시뮬레이션된 형상" if best["support_dist"] == 0 else "시뮬레이션 격자 사이 (보간)"
+        st.markdown(f'<p class="muted">근거: {near}. 최종 설계 전 ADS로 1회 재검증을 권장합니다.</p>',
+                    unsafe_allow_html=True)
+
+# ------------------------------------------------------------------ tabs
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["추천 후보", "ADS 검증 설계", "설계 공간", "주파수 비교", "모델 신뢰도"])
+
+fmt = {"L": "{:.1f}", "Q": "{:.1f}", "area": "{:.2f}", "L_err_%": "{:+.1f}", "Q_err_%": "{:+.1f}"}
+rename = {"area": "면적(mm²)", "L": "L(nH)", "L_err_%": "L 오차(%)", "Q_err_%": "Q 오차(%)"}
+
+with tab1:
+    if results.empty:
+        st.info("후보 없음")
+    else:
+        show = results[["N", "L1", "L2", "W", "S", "L", "Q", "area", "L_err_%", "Q_err_%"]]
+        st.dataframe(show.rename(columns=rename), hide_index=True, width="stretch",
+                     column_config={"L(nH)": st.column_config.NumberColumn(format="%.1f"),
+                                    "Q": st.column_config.NumberColumn(format="%.1f"),
+                                    "면적(mm²)": st.column_config.NumberColumn(format="%.2f"),
+                                    "L 오차(%)": st.column_config.NumberColumn(format="%+.1f"),
+                                    "Q 오차(%)": st.column_config.NumberColumn(format="%+.1f")})
+        st.download_button("CSV로 내보내기 (ADS 재검증용)", show.to_csv(index=False).encode("utf-8-sig"),
+                           file_name=f"inductor_{freq}MHz_L{L_target:g}_Q{Q_target:g}.csv", mime="text/csv")
+
+with tab2:
+    st.caption("ADS로 실제 시뮬레이션된 데이터 중 사양을 만족하는 설계 (모델 예측 아님).")
+    if verified.empty:
+        st.info("데이터셋에 사양을 직접 만족하는 설계가 없습니다. 모델 추천을 참고하세요.")
+    else:
+        st.dataframe(verified[["N", "L1", "L2", "W", "S", "L", "Q", "area", "L_err_%", "Q_err_%"]].rename(columns=rename),
+                     hide_index=True, width="stretch")
+
+with tab3:
+    cand = designer.candidates(freq)
+    sample = cand.sample(min(len(cand), 15000), random_state=0)
+    fig = go.Figure()
+    fig.add_trace(go.Scattergl(
+        x=sample["L"], y=sample["Q"], mode="markers",
+        marker=dict(size=4, color=sample["area"], colorscale="Viridis", opacity=.55,
+                    colorbar=dict(title="면적 mm²")),
+        hovertemplate="L %{x:.1f} nH<br>Q %{y:.1f}<extra></extra>", name="후보 형상"))
+    q_lo = Q_target if spec.Q_mode == "min" else Q_target * (1 - Q_tol)
+    q_hi = sample["Q"].max() * 1.02 if spec.Q_mode == "min" else Q_target * (1 + Q_tol)
+    fig.add_shape(type="rect", x0=L_target * (1 - L_tol), x1=L_target * (1 + L_tol), y0=q_lo, y1=q_hi,
+                  line=dict(color="#e4572e", width=2), fillcolor="rgba(228,87,46,.12)")
+    if best is not None:
+        fig.add_trace(go.Scatter(x=[best["L"]], y=[best["Q"]], mode="markers", name="추천",
+                                 marker=dict(size=14, color="#e4572e", symbol="star", line=dict(color="white", width=1))))
+    fig.update_layout(height=480, xaxis_type="log", xaxis_title="인덕턴스 L (nH, log)", yaxis_title="Q",
+                      margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.08))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("점 하나가 설계 후보 1개. 빨간 상자가 입력한 사양 영역입니다.")
+
+with tab4:
+    st.caption("같은 L·Q 사양을 주파수별로 설계했을 때 최소 면적. (처음 실행 시 주파수당 수 초 소요)")
+    if st.button("전체 주파수 비교 실행"):
+        rows = []
+        prog = st.progress(0.0)
+        for i, f in enumerate(FREQUENCIES_MHZ):
+            r = designer.design(Spec(float(f), L_target, Q_target, L_tol, spec.Q_mode, Q_tol, margin), top_k=1)
+            rows.append({"주파수(MHz)": f, "최소 면적(mm²)": r["area"].iat[0] if len(r) else np.nan,
+                         "N": r["N"].iat[0] if len(r) else None, "L1": r["L1"].iat[0] if len(r) else None,
+                         "L2": r["L2"].iat[0] if len(r) else None, "W": r["W"].iat[0] if len(r) else None,
+                         "S": r["S"].iat[0] if len(r) else None})
+            prog.progress((i + 1) / len(FREQUENCIES_MHZ))
+        comp = pd.DataFrame(rows)
+        bar = go.Figure(go.Bar(x=comp["주파수(MHz)"].astype(str), y=comp["최소 면적(mm²)"], marker_color=ACCENT))
+        bar.update_layout(height=320, yaxis_title="최소 면적 (mm²)", xaxis_title="MHz", margin=dict(l=10, r=10, t=10, b=10))
+        st.plotly_chart(bar, width="stretch")
+        st.dataframe(comp, hide_index=True, width="stretch")
+
+with tab5:
+    acc = REPORT_DIR / "forward_model_accuracy.csv"
+    bench = REPORT_DIR / "benchmark_summary.csv"
+    st.markdown("**순방향 모델 정확도** — 학습에 쓰지 않은 형상(전체의 20%)에 대한 ADS 대비 오차")
+    if acc.exists():
+        st.dataframe(pd.read_csv(acc).round(2), hide_index=True, width="stretch")
+    st.markdown("**기존 졸업작품 모델 대비 성능** — 사양(L, Q 모두 ±10%) 달성률")
+    if bench.exists():
+        b = pd.read_csv(bench)
+        cols = ["freq_mhz", "legacy_success_pct", "new_success_pct", "legacy_area_over_best", "new_area_over_best"]
+        st.dataframe(b[cols].rename(columns={
+            "freq_mhz": "주파수", "legacy_success_pct": "기존 달성률(%)", "new_success_pct": "개선 달성률(%)",
+            "legacy_area_over_best": "기존 면적/최적", "new_area_over_best": "개선 면적/최적"}),
+            hide_index=True, width="stretch")
+    st.caption("평가 방법은 README와 scripts/evaluate.py 참고.")
